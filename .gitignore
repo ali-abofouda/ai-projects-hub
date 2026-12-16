@@ -1,0 +1,11 @@
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+.env
+*.log
+node_modules/
+.vitepress/cache/
+.vitepress/dist/

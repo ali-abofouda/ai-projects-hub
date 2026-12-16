@@ -1,0 +1,20 @@
+{
+  "name": "ai-projects-hub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Production AI Projects Documentation, Architectural Deep Dives, and Focused Experiments Hub",
+  "scripts": {
+    "predev": "powershell -ExecutionPolicy Bypass -File ./sync-docs.ps1",
+    "docs:dev": "vitepress dev",
+    "docs:build": "vitepress build",
+    "docs:preview": "vitepress preview",
+    "sync": "powershell -ExecutionPolicy Bypass -File ./sync-docs.ps1",
+    "publish": "powershell -ExecutionPolicy Bypass -File ./sync-docs.ps1 -Publish"
+  },
+  "devDependencies": {
+    "markdown-it-mathjax3": "^4.3.2",
+    "mermaid": "^11.17.2",
+    "vitepress": "^1.6.4",
+    "vitepress-plugin-mermaid": "^2.0.17"
+  }
+}
