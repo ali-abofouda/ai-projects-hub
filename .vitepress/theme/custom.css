@@ -369,3 +369,21 @@ body {
   border-color: var(--vp-c-brand-1) !important;
   transform: translateY(-1px);
 }
+
+/* Google Translate clean inline styling */
+.goog-te-banner-frame.skiptranslate,
+iframe.goog-te-banner-frame,
+.VIpgJd-ZVi9od-ORHb-OEVmcd {
+  display: none !important;
+}
+
+body {
+  top: 0 !important;
+}
+
+.vp-doc.aie-translated-rtl pre,
+.vp-doc.aie-translated-rtl code,
+.vp-doc.aie-translated-rtl .mermaid {
+  direction: ltr !important;
+  text-align: left !important;
+}

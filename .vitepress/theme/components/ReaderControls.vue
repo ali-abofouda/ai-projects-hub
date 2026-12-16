@@ -12,9 +12,12 @@ const focusMode = ref(false)
 const showBackToTop = ref(false)
 const readingTimeMinutes = ref(0)
 const totalWords = ref(0)
+const isArabicTranslated = ref(false)
+const isTranslating = ref(false)
 
 const STORAGE_FONT = 'aie-font-scale-v1'
 const STORAGE_FOCUS = 'aie-focus-mode-v1'
+const STORAGE_TRANSLATE_AR = 'aie-translate-ar-v1'
 
 const SECTION_NAMES: Record<string, string> = {
   glossary: 'المعجم التقني',
@@ -22,6 +25,7 @@ const SECTION_NAMES: Record<string, string> = {
   'ai-ml-system-design': 'Classical ML & Coding',
   'hr-and-behavioral': 'HR & STAR Bank',
   'project-docs': 'توثيق المشاريع',
+  experiments: 'التجارب المعملية',
   'rag-mastery': 'RAG Mastery',
   'agentic-systems-lab': 'Agentic Systems Lab',
   'fine-tuning-lab': 'Fine-Tuning Lab',
@@ -100,6 +104,124 @@ function toggleFocus() {
   }
 }
 
+function markNoTranslateElements() {
+  if (typeof document === 'undefined') return
+  const selectors = [
+    'pre',
+    'code',
+    '.mermaid',
+    '.vp-code-group',
+    '.aie-reader-toolbar',
+    '.VPNav',
+    '.VPSidebar',
+    '.VPLocalNav',
+  ]
+  document.querySelectorAll(selectors.join(', ')).forEach((el) => {
+    el.classList.add('notranslate')
+    el.setAttribute('translate', 'no')
+  })
+}
+
+function applyDocRtl(enabled: boolean) {
+  if (typeof document === 'undefined') return
+  const docEl = document.querySelector('.vp-doc') as HTMLElement | null
+  if (!docEl) return
+  if (enabled) {
+    docEl.setAttribute('dir', 'rtl')
+    docEl.classList.add('aie-translated-rtl')
+  } else {
+    docEl.removeAttribute('dir')
+    docEl.classList.remove('aie-translated-rtl')
+  }
+}
+
+function setGoogleTranslateCookie(enabled: boolean) {
+  if (typeof document === 'undefined') return
+  if (enabled) {
+    document.cookie = 'googtrans=/en/ar; path=/'
+    document.cookie = `googtrans=/en/ar; path=/; domain=${window.location.hostname}`
+  } else {
+    document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/'
+    document.cookie = `googtrans=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; domain=${window.location.hostname}`
+  }
+}
+
+function triggerGoogleTranslateAr() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
+  markNoTranslateElements()
+  applyDocRtl(true)
+
+  const selectCombo = () => {
+    const combo = document.querySelector('.goog-te-combo') as HTMLSelectElement | null
+    if (!combo) return false
+    combo.value = 'ar'
+    combo.dispatchEvent(new Event('change'))
+    isTranslating.value = false
+    return true
+  }
+
+  if (selectCombo()) return
+
+  isTranslating.value = true
+  const w = window as Window & {
+    __aieGoogleTranslateInit?: () => void
+    google?: {
+      translate?: {
+        TranslateElement?: new (
+          opts: { pageLanguage: string; includedLanguages: string; autoDisplay: boolean },
+          id: string
+        ) => unknown
+      }
+    }
+  }
+
+  w.__aieGoogleTranslateInit = () => {
+    if (w.google?.translate?.TranslateElement) {
+      new w.google.translate.TranslateElement(
+        { pageLanguage: 'en', includedLanguages: 'ar,en', autoDisplay: false },
+        'aie-google-translate-host'
+      )
+      setTimeout(() => {
+        if (!selectCombo()) {
+          isTranslating.value = false
+        }
+      }, 350)
+    }
+  }
+
+  if (!document.getElementById('aie-gt-script')) {
+    const script = document.createElement('script')
+    script.id = 'aie-gt-script'
+    script.src = 'https://translate.google.com/translate_a/element.js?cb=__aieGoogleTranslateInit'
+    script.async = true
+    script.onerror = () => {
+      isTranslating.value = false
+    }
+    document.head.appendChild(script)
+  } else {
+    setTimeout(() => {
+      if (!selectCombo()) isTranslating.value = false
+    }, 350)
+  }
+}
+
+function toggleArabicTranslation() {
+  const next = !isArabicTranslated.value
+  isArabicTranslated.value = next
+  try {
+    window.localStorage.setItem(STORAGE_TRANSLATE_AR, next ? '1' : '0')
+  } catch {
+    // ignore
+  }
+  setGoogleTranslateCookie(next)
+  if (next) {
+    triggerGoogleTranslateAr()
+  } else {
+    applyDocRtl(false)
+    window.location.reload()
+  }
+}
+
 function scrollToTop() {
   if (typeof window === 'undefined') return
   window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -128,7 +250,12 @@ watch(
   () => route.path,
   () => {
     nextTick(() => {
-      setTimeout(calculateReadingStats, 100)
+      setTimeout(() => {
+        calculateReadingStats()
+        if (isArabicTranslated.value) {
+          triggerGoogleTranslateAr()
+        }
+      }, 150)
     })
   }
 )
@@ -147,6 +274,14 @@ onMounted(() => {
     if (savedFocus === '1') {
       focusMode.value = true
       applyFocusMode(true)
+    }
+    const savedTranslate = window.localStorage.getItem(STORAGE_TRANSLATE_AR)
+    if (savedTranslate === '1') {
+      isArabicTranslated.value = true
+      setGoogleTranslateCookie(true)
+      nextTick(() => {
+        setTimeout(triggerGoogleTranslateAr, 200)
+      })
     }
   } catch {
     // ignore
@@ -219,6 +354,25 @@ onUnmounted(() => {
 
         <button
           type="button"
+          class="aie-tool-btn aie-pill-btn notranslate"
+          translate="no"
+          :class="{ active: isArabicTranslated }"
+          @click="toggleArabicTranslation"
+          title="ترجمة محتوى الصفحة إلى العربية مع إبقاء الأكواد كما هي"
+        >
+          <svg class="aie-stat-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M5 8l6 6" />
+            <path d="M4 14l6-6 2-3" />
+            <path d="M2 5h12" />
+            <path d="M7 2h1" />
+            <path d="M22 22l-5-10-5 10" />
+            <path d="M14 18h6" />
+          </svg>
+          <span>{{ isTranslating ? 'جاري الترجمة...' : isArabicTranslated ? 'النص الأصلي' : 'ترجمة للعربي' }}</span>
+        </button>
+
+        <button
+          type="button"
           class="aie-tool-btn aie-pill-btn"
           :class="{ active: focusMode }"
           @click="toggleFocus"
@@ -235,6 +389,7 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
+    <div id="aie-google-translate-host" class="aie-gt-host" aria-hidden="true"></div>
   </div>
 
   <Teleport to="body">
@@ -426,6 +581,15 @@ onUnmounted(() => {
 .aie-back-top:hover {
   transform: translateY(-2px);
   background: var(--vp-c-brand-1);
+}
+
+.aie-gt-host {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 @media (max-width: 768px) {
